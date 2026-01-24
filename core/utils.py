@@ -3,28 +3,51 @@ from datetime import datetime
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
-import sys
 
-# MCP Protocol Safety: Redirect all rich output to stderr
-console = Console(stderr=True)
-def print(*args, **kwargs):
-    console.print(*args, **kwargs)
+# Global event callback for WebSocket streaming
+_event_callback = None
 
+def set_event_callback(callback):
+    """Register a callback for log events: callback(event_type, data)"""
+    global _event_callback
+    _event_callback = callback
+
+def emit_event(event_type: str, data: dict):
+    """Emit an event to the registered callback"""
+    if _event_callback:
+        _event_callback(event_type, data)
 
 def log_step(title: str, payload=None, symbol: str = "🟢"):
     print(f"\n[b]{symbol} {title}[/b]")
     if payload:
         from pprint import pprint
         pprint(payload)
+    
+    # Emit event
+    emit_event("log", {
+        "title": title,
+        "payload": payload,
+        "symbol": symbol,
+        "timestamp": datetime.now().isoformat()
+    })
 
 def log_error(message: str, err: Exception = None):
     print(f"\n[red]❌ {message}[/red]")
     if err:
         print(f"[dim]{str(err)}[/dim]")
 
+    # Emit event
+    emit_event("error", {
+        "message": message,
+        "error": str(err) if err else None,
+        "timestamp": datetime.now().isoformat()
+    })
+
 def log_json_block(title: str, block):
     from rich.panel import Panel
-    # Use global console
+    from rich.console import Console
+
+    console = Console()
 
     def truncate(value, max_length=150):
         value = str(value)
@@ -64,14 +87,17 @@ def log_json_block(title: str, block):
 def render_graph(graph, depth=1):
     from rich.panel import Panel
     from rich.table import Table
+    from rich.console import Console
     from rich.text import Text
-    # Use global console
+    from rich import print
+
+    console = Console()
 
     def truncate(text, limit=200):
         text = str(text)
         return text if len(text) <= limit else text[:limit] + "..."
 
-    print("\n[bold yellow] Agent Step Graph (Depth {})[/bold yellow]".format(depth))
+    print("\n[bold yellow]🧠 Agent Step Graph (Depth {})[/bold yellow]".format(depth))
 
     table = Table(show_header=True, header_style="bold magenta", box=None)
     table.add_column("Step ID", style="cyan", no_wrap=True)
@@ -118,7 +144,7 @@ def render_graph(graph, depth=1):
                 summary += f" ⚠️ {truncate(error)}"
             if perception:
                 p = perception
-                status_txt = f" goal={p.get('original_goal_achieved', False)} | summary={truncate(p.get('solution_summary', ''))}"
+                status_txt = f"🧠 goal={p.get('original_goal_achieved', False)} | summary={truncate(p.get('solution_summary', ''))}"
                 summary += f" ({status_txt})"
             table.add_row(str(node_id), str(tipo), str(status), truncate(summary))
 
@@ -130,7 +156,7 @@ def render_graph(graph, depth=1):
 import json
 from pathlib import Path
 from datetime import datetime
-# Use global print/console
+from rich import print
 
 def get_log_folder(session_id: str, base_dir: str = None) -> Path:
     if base_dir is None:

@@ -96,7 +96,7 @@ class AgentLoop4:
         finally:
             self._tasks.discard(task)
 
-    async def run(self, query, file_manifest, globals_schema, uploaded_files, session_id=None, memory_context=None):
+    async def run(self, query, file_manifest, globals_schema, uploaded_files, session_id=None, memory_context=None, context=None):
         # 🟢 PHASE 0: BOOTSTRAP CONTEXT (Immediate VS Code feedback)
         # We create a temporary graph with just a "Query" node (running Planner) so the UI sees meaningful start
         bootstrap_graph = {
@@ -116,19 +116,27 @@ class AgentLoop4:
         }
         
         try:
-            # Create Context & Save Immediately
-            self.context = ExecutionContextManager(
-                bootstrap_graph,
-                session_id=session_id,
-                original_query=query,
-                file_manifest=file_manifest
-            )
-            self.context.memory_context = memory_context # Store for retrieval
-            # Inject multi_mcp immediately
-            self.context.multi_mcp = self.multi_mcp
-            self.context.plan_graph.graph['globals_schema'].update(globals_schema)
-            self.context._save_session()
-            log_step("✅ Session initialized with Query processing", symbol="🌱")
+            if context:
+                # 🛠️ RESUME MODE: Use existing context (Time Travel)
+                self.context = context
+                self.context.multi_mcp = self.multi_mcp  # Re-inject multi_mcp
+                # Ensure context is active
+                self.context.stop_requested = False
+                log_step("🔄 Resuming session context", symbol="⏪")
+            else:
+                # Create Context & Save Immediately
+                self.context = ExecutionContextManager(
+                    bootstrap_graph,
+                    session_id=session_id,
+                    original_query=query,
+                    file_manifest=file_manifest
+                )
+                self.context.memory_context = memory_context # Store for retrieval
+                # Inject multi_mcp immediately
+                self.context.multi_mcp = self.multi_mcp
+                self.context.plan_graph.graph['globals_schema'].update(globals_schema)
+                self.context._save_session()
+                log_step("✅ Session initialized with Query processing", symbol="🌱")
         except Exception as e:
             print(f"❌ ERROR initializing context: {e}")
             raise

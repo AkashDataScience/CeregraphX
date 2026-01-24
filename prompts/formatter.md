@@ -70,14 +70,15 @@ When `FORCE DEPTH` is active (for complex/large reports):
 
 ## ✅ OUTPUT FORMAT (JSON)
 You must return a JSON object like:
+```json
 {
   "final_format": "markdown",
-  "<YOUR_OUTPUT_VARIABLE>": "Detailed markdown report",
+  "answer": "One-paragraph or 1-3 sentence direct answer for the user",
+  "markdown_report": "Detailed markdown report",
   "call_self": true
 }
 ```
 
-Where `<YOUR_OUTPUT_VARIABLE>` is the exact variable name from the "writes" field.
-
 ## ✅ OUTPUT VARIABLE NAMING
 **CRITICAL**: Use the exact variable names from "writes" field for your report key.
+**GUARD**: Always include the standard `answer` key with a concise user-facing response, even for long reports.

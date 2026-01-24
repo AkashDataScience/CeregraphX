@@ -308,6 +308,164 @@ async def list_runs():
     return sorted(runs, key=lambda x: x['id'], reverse=True)
 
 
+# === TIME TRAVEL DEBUGGING ===
+
+class RewindRequest(BaseModel):
+    session_id: str
+    node_id: str
+    new_prompt: Optional[str] = None
+
+async def resume_run_from_context(run_id: str, context):
+    """Resume execution with existing context"""
+    try:
+        from memory.context import ExecutionContextManager
+        loop = AgentLoop4(multi_mcp=multi_mcp)
+        active_loops[run_id] = loop
+        
+        print(f"🔄 Resuming Run {run_id}...")
+        
+        await loop.run(query=None, file_manifest=[], globals_schema={}, uploaded_files=[], session_id=run_id, context=context)
+        
+        # After execution completes, extract final output and save to web session messages
+        try:
+            # Find the final output from FormatterAgent or last completed node
+            final_output = None
+            for node_id in context.plan_graph.nodes:
+                node = context.plan_graph.nodes[node_id]
+                if node.get("status") == "completed" and node.get("agent") == "FormatterAgent":
+                    output = node.get("output", {})
+                    final_output = output.get("markdown_report") or output.get("answer")
+                    if final_output:
+                        break
+            
+            # If we have output and this is a web session, append to messages
+            if final_output and context.session_file:
+                session_data = json.loads(context.session_file.read_text())
+                if "messages" in session_data:  # Web session format
+                    # Add agent response message
+                    session_data["messages"].append({
+                        "role": "agent",
+                        "content": final_output,
+                        "timestamp": datetime.now().isoformat()
+                    })
+                    # Update last_updated timestamp
+                    session_data["last_updated"] = datetime.now().isoformat()
+                    # Save back to file
+                    context.session_file.write_text(json.dumps(session_data, indent=2, ensure_ascii=False))
+                    print(f"✅ Saved final output to web session messages")
+        except Exception as e:
+            print(f"⚠️ Failed to save message to web session: {e}")
+        
+    except Exception as e:
+        print(f"Resume failed: {e}")
+        import traceback
+        traceback.print_exc()
+    finally:
+        if run_id in active_loops:
+            del active_loops[run_id]
+
+@router.post("/runs/rewind")
+async def rewind_run(request: RewindRequest, background_tasks: BackgroundTasks):
+    """Time Travel: Rewind execution to a specific node and resume"""
+    # 1. Locate session file - check both web_sessions and session_summaries_index
+    found_file = None
+    
+    # First try web_sessions (UUID-based sessions from UI)
+    web_sessions_dir = PROJECT_ROOT / "memory" / "web_sessions"
+    if web_sessions_dir.exists():
+        session_file = web_sessions_dir / f"{request.session_id}.json"
+        if session_file.exists():
+            found_file = session_file
+    
+    # If not found, try session_summaries_index (numeric session IDs)
+    if not found_file:
+        summaries_dir = PROJECT_ROOT / "memory" / "session_summaries_index"
+        if summaries_dir.exists():
+            for item in summaries_dir.rglob(f"session_{request.session_id}.json"):
+                found_file = item
+                break
+        
+    if not found_file:
+         raise HTTPException(status_code=404, detail="Session graph file not found on disk")
+         
+    # 2. Load Context
+    try:
+        from memory.context import ExecutionContextManager
+        import networkx as nx
+        
+        # Load JSON data
+        session_data = json.loads(found_file.read_text())
+        
+        # Handle web session format (graph_data wrapper) vs agent session format (direct graph)
+        if "graph_data" in session_data:
+            # Web session format: extract the actual graph from graph_data
+            graph_data = session_data["graph_data"]
+        else:
+            # Agent session format: use directly
+            graph_data = session_data
+        
+        # Handle different edge key formats
+        if "edges" in graph_data:
+            G = nx.node_link_graph(graph_data, edges="edges")
+        elif "links" in graph_data:
+            G = nx.node_link_graph(graph_data, edges="links")
+        else:
+            # Default networkx format
+            G = nx.node_link_graph(graph_data)
+        
+        # Create context from loaded graph
+        context = ExecutionContextManager.__new__(ExecutionContextManager)
+        context.plan_graph = G
+        context.multi_mcp = multi_mcp
+        context.stop_requested = False
+        context.session_id = request.session_id
+        context.session_file = found_file
+        
+        # Set attributes that are normally set in __init__
+        context.debug_mode = False
+        context.api_mode = True
+        context.user_input_event = asyncio.Event()
+        context.user_input_value = None
+        context._live_display = None
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to load session graph: {str(e)}")
+
+
+    # 3. Graph Surgery
+    graph = context.plan_graph
+    if request.node_id not in graph.nodes:
+         raise HTTPException(status_code=404, detail=f"Node {request.node_id} not found in graph")
+         
+    # Find all successors (descendants)
+    descendants = nx.descendants(graph, request.node_id)
+    nodes_to_reset = list(descendants) + [request.node_id]
+    
+    print(f"⏪ Rewinding session {request.session_id} to {request.node_id}. Resetting {len(nodes_to_reset)} nodes.")
+    
+    for nid in nodes_to_reset:
+        node = graph.nodes[nid]
+        node['status'] = 'pending'
+        node['output'] = None
+        node['error'] = None
+        node['end_time'] = None
+        
+        if nid == request.node_id and request.new_prompt:
+             node['description'] = request.new_prompt
+             print(f"✏️ Updated prompt for {nid}")
+
+    # 4. Save modified graph state
+    context._save_session()
+    
+    # 5. Resume Execution in Background
+    background_tasks.add_task(resume_run_from_context, request.session_id, context)
+    
+    return {"status": "accepted", "message": "Rewind successful", "reset_nodes": nodes_to_reset}
+
+
+
 @router.get("/runs/{run_id}")
 async def get_run(run_id: str):
     """Get graph state for a run"""

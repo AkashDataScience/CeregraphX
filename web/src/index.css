@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #ffffff;
+  --color-foreground: #000000;
+  --color-primary: #000000;
+  --color-secondary: #f3f4f6;
+  --color-accent: #3b82f6;
+  --color-border: #e5e7eb;
+
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background-color: #ffffff;
+  color: #000000;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.theme-dark {
+  background-color: #0b0b0b;
+  color: #f5f5f5;
+}
+
+.theme-dark .bg-white {
+  background-color: #0f0f0f !important;
+  color: #f5f5f5;
+}
+
+.theme-dark .bg-\[\#f8f9fc\],
+.theme-dark .bg-\[\#fcfdfe\],
+.theme-dark .bg-slate-50,
+.theme-dark .bg-slate-100 {
+  background-color: #0b0b0b !important;
+}
+
+.theme-dark .border-slate-200,
+.theme-dark .border-slate-100,
+.theme-dark .border-slate-800 {
+  border-color: #1f2933 !important;
+}
+
+.theme-dark .text-slate-900,
+.theme-dark .text-slate-800,
+.theme-dark .text-slate-700,
+.theme-dark .text-slate-600,
+.theme-dark .text-slate-500,
+.theme-dark .text-slate-400,
+.theme-dark .text-slate-300 {
+  color: #e5e5e5 !important;
+}
+
+.theme-dark .bg-blue-600 {
+  background-color: #111827 !important;
+}
+
+.theme-dark .bg-slate-800 {
+  background-color: #111827 !important;
+}
+
+/* Custom scrollbar utility */
+.custom-scrollbar {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #e5e7eb transparent;
+}
+
+/* Global Scrollbar overrides for Webkit */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #e5e7eb;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #d1d5db;
+}
+
+/* Slim Prose for HTML Chat Responses */
+.prose-slim h1 {
+  font-size: 1.1rem;
+  font-weight: 800;
+  margin-bottom: 0.5rem;
+  color: inherit;
+}
+
+.prose-slim h2 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin-top: 0.75rem;
+  margin-bottom: 0.4rem;
+  color: inherit;
+}
+
+.prose-slim h3 {
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin-top: 0.5rem;
+  margin-bottom: 0.25rem;
+  color: inherit;
+}
+
+.prose-slim p {
+  margin-bottom: 0.5rem;
+  line-height: 1.5;
+}
+
+.prose-slim ul,
+.prose-slim ol {
+  padding-left: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.prose-slim li {
+  margin-bottom: 0.25rem;
+  list-style-type: disc;
+}
+
+.prose-slim strong {
+  font-weight: 700;
+}
+
+.prose-slim italic {
+  font-style: italic;
+}
+
+.report {
+  padding: 0.25rem 0;
+}
